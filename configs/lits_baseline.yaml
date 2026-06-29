@@ -1,0 +1,29 @@
+# M-Net Configuration for LiTS Liver Segmentation
+
+experiment_name: "mnet_lits"
+
+model:
+  in_channels: 1
+  num_classes: 1
+  base_channels: 64
+
+data:
+  train_dir: "data/LiTS/train"
+  val_dir: "data/LiTS/val"
+  img_size: 256
+  use_weighted_sampler: true
+
+training:
+  batch_size: 16
+  max_epochs: 300
+  lr: 1.0e-4
+  weight_decay: 1.0e-5
+  scheduler_patience: 10
+  scheduler_factor: 0.5
+  early_stopping_patience: 50
+  w_pos: 1.0
+  w_neg: 0.02
+
+logging:
+  log_dir: "results/logs"
+  checkpoint_dir: "checkpoints"
