@@ -52,3 +52,21 @@ class UNet(nn.Module):
         d2 = self.dec2(torch.cat([e2, self.up2(d3)], dim=1))
         d1 = self.dec1(torch.cat([e1, self.up1(d2)], dim=1))
         return self.out(d1), [e1, e2, e3, e4]
+
+    def encode(self, x):
+        """Encoder forward: returns bottleneck + skip features."""
+        e1 = self.enc1(x)           # /1
+        e2 = self.enc2(self.pool(e1))  # /2
+        e3 = self.enc3(self.pool(e2))  # /4
+        e4 = self.enc4(self.pool(e3))  # /8
+        e5 = self.enc5(self.pool(e4))  # /16
+        return e5, [e1, e2, e3, e4]
+
+    def decode(self, e5, skips):
+        """Decoder forward with externally gated skips."""
+        s1, s2, s3, s4 = skips
+        d4 = self.dec4(torch.cat([s4, self.up4(e5)], dim=1))
+        d3 = self.dec3(torch.cat([s3, self.up3(d4)], dim=1))
+        d2 = self.dec2(torch.cat([s2, self.up2(d3)], dim=1))
+        d1 = self.dec1(torch.cat([s1, self.up1(d2)], dim=1))
+        return self.out(d1)

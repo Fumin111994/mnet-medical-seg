@@ -2,6 +2,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from .unet import UNet
 
 
 class SpectralFeatureExtraction(nn.Module):
@@ -140,20 +141,29 @@ class MNet(nn.Module):
     def forward(self, x):
         B, _, H, W = x.shape
         # Compute math features
-        kappa = self.sfe(x)      # (B, 1, H, W)
-        div, curl = self.pfo(x)  # (B, 1, H, W) each
+        kappa = self.sfe(x)       # (B, 1, H, W)
+        div, curl = self.pfo(x)   # (B, 1, H, W) each
         # Concatenate as input
         x_in = torch.cat([x, kappa, div, curl], dim=1)
-        # Pass through U-Net
-        out, skips = self.unet(x_in)
-        # MAG gating at skip connections
         if self.use_mag:
-            math_feats = [kappa, div, curl]  # resize as needed
-            # Multi-scale resize (Section 3.5.2)
-            kappa_128 = F.interpolate(kappa, scale_factor=0.5, mode='bilinear')
-            kappa_64 = F.interpolate(kappa, scale_factor=0.25, mode='bilinear')
-            kappa_32 = F.interpolate(kappa, scale_factor=0.125, mode='bilinear')
-            # Simple gating (full implementation in train.py)
+            # Encode with U-Net encoder
+            e5, skips = self.unet.encode(x_in)
+            s1, s2, s3, s4 = skips
+            # Multi-scale math feature resize for each skip level
+            math_1 = kappa   # /1
+            math_2 = F.interpolate(kappa, scale_factor=0.5,  mode='bilinear', align_corners=False)  # /2
+            math_3 = F.interpolate(kappa, scale_factor=0.25, mode='bilinear', align_corners=False)  # /4
+            math_4 = F.interpolate(kappa, scale_factor=0.125, mode='bilinear', align_corners=False)  # /8
+            # MAG gating at each skip level
+            s1_gated = self.mag1(math_1, s1)  # /1
+            s2_gated = self.mag2(math_2, s2)  # /2
+            s3_gated = self.mag3(math_3, s3)  # /4
+            s4_gated = self.mag4(math_4, s4)  # /8
+            # Decode with gated skips
+            out = self.unet.decode(e5, [s1_gated, s2_gated, s3_gated, s4_gated])
+        else:
+            # Simple concatenation (ablation variant)
+            out, _ = self.unet(x_in)
         return out
 
 
